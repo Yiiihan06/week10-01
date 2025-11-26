@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gesture Music Controller</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            color: #00ff41;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* Page 1: Genre Selection */
+        .page {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 0.5s ease;
+        }
+
+        .page.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #page-selection {
+            flex-direction: column;
+            gap: 40px;
+        }
+
+        .genre-title {
+            font-size: 14px;
+            font-weight: 300;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            opacity: 0.6;
+        }
+
+        .genre-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 30px;
+        }
+
+        .genre-option {
+            width: 200px;
+            height: 80px;
+            background: transparent;
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            font-size: 16px;
+            font-weight: 400;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .genre-option::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(0, 255, 65, 0.3), transparent);
+            transition: left 0.5s;
+        }
+
+        .genre-option.hovering {
+            border-width: 2px;
+            transform: scale(1.05);
+            background: rgba(0, 255, 65, 0.1);
+        }
+
+        .genre-option.selected {
+            background: rgba(0, 255, 65, 0.2);
+        }
+
+        /* Page 2: Music Controller */
+        #page-music {
+            flex-direction: column;
+        }
+
+        .pitch-indicator {
+            position: absolute;
+            left: 50px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            opacity: 0.5;
+        }
+
+        .pitch-line {
+            width: 2px;
+            height: 400px;
+            background: linear-gradient(to bottom,
+                #00ff41 0%,
+                rgba(0, 255, 65, 0.5) 50%,
+                rgba(0, 255, 65, 0.2) 100%
+            );
+        }
+
+        .pitch-label {
+            font-size: 12px;
+            font-weight: 300;
+            letter-spacing: 2px;
+            position: absolute;
+        }
+
+        .pitch-label.high {
+            top: -20px;
+        }
+
+        .pitch-label.low {
+            bottom: -20px;
+        }
+
+        .genre-display {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 24px;
+            font-weight: 300;
+            letter-spacing: 6px;
+            text-transform: uppercase;
+            opacity: 0.8;
+        }
+
+        .frequency-display {
+            position: absolute;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 48px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .frequency-display.active {
+            opacity: 1;
+        }
+
+        .back-button {
+            position: absolute;
+            top: 50px;
+            left: 50px;
+            padding: 10px 20px;
+            background: transparent;
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .back-button:hover {
+            background: rgba(0, 255, 65, 0.1);
+        }
+
+        /* Canvas for hand tracking */
+        #video {
+            display: none;
+        }
+
+        #hand-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Loading ring */
+        .loading-ring {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            pointer-events: none;
+            z-index: 30;
+            transform: translate(-50%, -50%);
+        }
+
+        .loading-ring svg {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+        }
+
+        .loading-ring circle {
+            fill: none;
+            stroke: #00ff41;
+            stroke-width: 3;
+            stroke-linecap: round;
+            filter: drop-shadow(0 0 10px #00ff41);
+        }
+
+        /* Status indicator */
+        .status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 12px;
+            font-weight: 300;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            opacity: 0.6;
+            padding: 8px 16px;
+            border: 1px solid rgba(0, 255, 65, 0.3);
+        }
+
+        /* Sound wave visualization */
+        .sound-wave {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* Init overlay */
+        .init-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .init-button {
+            padding: 20px 40px;
+            background: transparent;
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .init-button:hover {
+            background: rgba(0, 255, 65, 0.1);
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <video id="video" autoplay></video>
+    <canvas id="hand-canvas"></canvas>
+    <canvas class="sound-wave" id="wave-canvas"></canvas>
+
+    <div class="init-overlay" id="init-overlay">
+        <button class="init-button" onclick="initializeApp()">Start Experience</button>
+    </div>
+
+    <!-- Page 1: Genre Selection -->
+    <div class="page" id="page-selection">
+        <div class="genre-title">Select Music Genre</div>
+        <div class="genre-grid">
+            <div class="genre-option" data-genre="EDM">EDM</div>
+            <div class="genre-option" data-genre="Hip-Hop">Hip-Hop</div>
+            <div class="genre-option" data-genre="Rock">Rock</div>
+            <div class="genre-option" data-genre="Soul">Soul</div>
+            <div class="genre-option" data-genre="Jazz">Jazz</div>
+            <div class="genre-option" data-genre="Classical">Classical</div>
+        </div>
+        <div class="status">Index Finger to Select</div>
+    </div>
+
+    <!-- Page 2: Music Controller -->
+    <div class="page hidden" id="page-music">
+        <button class="back-button" onclick="goBack()">← Back</button>
+        <div class="genre-display" id="genre-display">EDM</div>
+
+        <div class="pitch-indicator">
+            <div class="pitch-label high">HIGH</div>
+            <div class="pitch-line"></div>
+            <div class="pitch-label low">LOW</div>
+        </div>
+
+        <div class="frequency-display" id="freq-display">440 Hz</div>
+        <div class="status">Pinch to Play</div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script>
+        // Global variables
+        let hands;
+        let camera;
+        let handCanvas, handCtx;
+        let waveCanvas, waveCtx;
+        let currentPage = 'selection';
+        let selectedGenre = null;
+        let audioContext = null;
+        let oscillator = null;
+        let gainNode = null;
+
+        // Page 1 variables
+        let isPointing = false;
+        let pointStartTime = null;
+        let currentPointElement = null;
+        let loadingRing = null;
+
+        // Page 2 variables
+        let isPinching = false;
+        let pinchPosition = null;
+
+        // Genre-specific parameters
+        const genreSettings = {
+            'EDM': { baseFreq: 100, range: 800, waveform: 'sawtooth', filter: 2000 },
+            'Hip-Hop': { baseFreq: 60, range: 400, waveform: 'sine', filter: 800 },
+            'Rock': { baseFreq: 80, range: 600, waveform: 'square', filter: 1500 },
+            'Soul': { baseFreq: 120, range: 500, waveform: 'sine', filter: 1000 },
+            'Jazz': { baseFreq: 150, range: 700, waveform: 'triangle', filter: 1200 },
+            'Classical': { baseFreq: 200, range: 1000, waveform: 'sine', filter: 3000 }
+        };
+
+        // Initialize app
+        async function initializeApp() {
+            const initOverlay = document.getElementById('init-overlay');
+
+            try {
+                // Initialize audio context
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+                // Get video and canvases
+                const videoElement = document.getElementById('video');
+                handCanvas = document.getElementById('hand-canvas');
+                handCtx = handCanvas.getContext('2d');
+                waveCanvas = document.getElementById('wave-canvas');
+                waveCtx = waveCanvas.getContext('2d');
+
+                // Set canvas sizes
+                handCanvas.width = window.innerWidth;
+                handCanvas.height = window.innerHeight;
+                waveCanvas.width = window.innerWidth;
+                waveCanvas.height = window.innerHeight;
+
+                // Initialize MediaPipe Hands
+                hands = new Hands({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                    }
+                });
+
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                hands.onResults(onHandResults);
+
+                // Initialize camera
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({image: videoElement});
+                    },
+                    width: 1280,
+                    height: 720,
+                    facingMode: 'user'
+                });
+
+                await camera.start();
+
+                // Hide init overlay
+                initOverlay.style.display = 'none';
+
+                // Start animation loop
+                animate();
+
+            } catch (error) {
+                console.error('Error initializing:', error);
+                alert('Failed to initialize. Please ensure camera permissions are granted.');
+            }
+        }
+
+        // Process hand tracking results
+        function onHandResults(results) {
+            // Clear canvas
+            handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+
+                // Mirror horizontally
+                const mirroredLandmarks = landmarks.map(point => ({
+                    x: 1 - point.x,
+                    y: point.y,
+                    z: point.z
+                }));
+
+                if (currentPage === 'selection') {
+                    // Page 1: Track only index finger
+                    const indexTip = {
+                        x: mirroredLandmarks[8].x * handCanvas.width,
+                        y: mirroredLandmarks[8].y * handCanvas.height
+                    };
+                    drawIndexCursor(indexTip);
+                    checkIndexPointing(indexTip);
+                } else {
+                    // Page 2: Track full hand and pinch
+                    drawHandSkeleton(mirroredLandmarks);
+                    checkPinchGesture(mirroredLandmarks);
+                }
+            } else {
+                resetInteractions();
+            }
+        }
+
+        // Draw index finger cursor for page 1
+        function drawIndexCursor(position) {
+            handCtx.globalAlpha = 1;
+
+            // Outer ring
+            handCtx.beginPath();
+            handCtx.arc(position.x, position.y, 12, 0, 2 * Math.PI);
+            handCtx.strokeStyle = '#00ff41';
+            handCtx.lineWidth = 1;
+            handCtx.shadowBlur = 15;
+            handCtx.shadowColor = '#00ff41';
+            handCtx.stroke();
+
+            // Inner dot
+            handCtx.beginPath();
+            handCtx.arc(position.x, position.y, 3, 0, 2 * Math.PI);
+            handCtx.fillStyle = '#00ff41';
+            handCtx.fill();
+        }
+
+        // Draw full hand skeleton for page 2
+        function drawHandSkeleton(landmarks) {
+            const connections = [
+                [0, 1], [1, 2], [2, 3], [3, 4], // Thumb
+                [0, 5], [5, 6], [6, 7], [7, 8], // Index
+                [5, 9], [9, 10], [10, 11], [11, 12], // Middle
+                [9, 13], [13, 14], [14, 15], [15, 16], // Ring
+                [13, 17], [17, 18], [18, 19], [19, 20], // Pinky
+                [0, 17] // Palm
+            ];
+
+            // Draw connections
+            handCtx.strokeStyle = 'rgba(0, 255, 65, 0.6)';
+            handCtx.lineWidth = 1;
+
+            for (const connection of connections) {
+                const start = landmarks[connection[0]];
+                const end = landmarks[connection[1]];
+
+                handCtx.beginPath();
+                handCtx.moveTo(start.x * handCanvas.width, start.y * handCanvas.height);
+                handCtx.lineTo(end.x * handCanvas.width, end.y * handCanvas.height);
+                handCtx.stroke();
+            }
+
+            // Draw joints
+            for (const landmark of landmarks) {
+                handCtx.beginPath();
+                handCtx.arc(
+                    landmark.x * handCanvas.width,
+                    landmark.y * handCanvas.height,
+                    3, 0, 2 * Math.PI
+                );
+                handCtx.fillStyle = '#00ff41';
+                handCtx.fill();
+            }
+        }
+
+        // Check index pointing for genre selection
+        function checkIndexPointing(position) {
+            const element = getElementAtPosition(position.x, position.y, '.genre-option');
+
+            if (element) {
+                if (!isPointing || currentPointElement !== element) {
+                    if (currentPointElement && currentPointElement !== element) {
+                        currentPointElement.classList.remove('hovering');
+                    }
+
+                    isPointing = true;
+                    pointStartTime = Date.now();
+                    currentPointElement = element;
+                    element.classList.add('hovering');
+
+                    if (loadingRing) loadingRing.remove();
+                    createLoadingRing(position.x, position.y);
+                }
+
+                if (loadingRing) {
+                    loadingRing.style.left = position.x + 'px';
+                    loadingRing.style.top = position.y + 'px';
+                    updateLoadingRing(pointStartTime);
+
+                    if (Date.now() - pointStartTime >= 3000) {
+                        selectGenre(element.dataset.genre);
+                        resetInteractions();
+                    }
+                }
+            } else {
+                if (isPointing) resetInteractions();
+                isPointing = false;
+            }
+        }
+
+        // Check pinch gesture for music control
+        function checkPinchGesture(landmarks) {
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+
+            const distance = Math.sqrt(
+                Math.pow((thumbTip.x - indexTip.x) * handCanvas.width, 2) +
+                Math.pow((thumbTip.y - indexTip.y) * handCanvas.height, 2)
+            );
+
+            const pinchThreshold = 30;
+
+            if (distance < pinchThreshold) {
+                const pinchX = (thumbTip.x + indexTip.x) / 2;
+                const pinchY = (thumbTip.y + indexTip.y) / 2;
+
+                if (!isPinching) {
+                    isPinching = true;
+                    startSound();
+                }
+
+                updateSound(pinchY);
+
+                // Draw pinch indicator
+                handCtx.beginPath();
+                handCtx.arc(
+                    pinchX * handCanvas.width,
+                    pinchY * handCanvas.height,
+                    20, 0, 2 * Math.PI
+                );
+                handCtx.strokeStyle = '#00ff41';
+                handCtx.lineWidth = 3;
+                handCtx.shadowBlur = 30;
+                handCtx.shadowColor = '#00ff41';
+                handCtx.stroke();
+            } else {
+                if (isPinching) {
+                    isPinching = false;
+                    stopSound();
+                }
+            }
+        }
+
+        // Sound control functions
+        function startSound() {
+            if (!audioContext || !selectedGenre) return;
+
+            const settings = genreSettings[selectedGenre];
+
+            // Create oscillator
+            oscillator = audioContext.createOscillator();
+            oscillator.type = settings.waveform;
+
+            // Create gain node
+            gainNode = audioContext.createGain();
+            gainNode.gain.value = 0.3;
+
+            // Create filter
+            const filter = audioContext.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = settings.filter;
+
+            // Connect nodes
+            oscillator.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.start();
+
+            document.getElementById('freq-display').classList.add('active');
+        }
+
+        function updateSound(yPosition) {
+            if (!oscillator || !selectedGenre) return;
+
+            const settings = genreSettings[selectedGenre];
+            const frequency = settings.baseFreq + (1 - yPosition) * settings.range;
+
+            oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+
+            // Update frequency display
+            document.getElementById('freq-display').textContent = `${Math.round(frequency)} Hz`;
+        }
+
+        function stopSound() {
+            if (oscillator) {
+                oscillator.stop();
+                oscillator = null;
+            }
+
+            document.getElementById('freq-display').classList.remove('active');
+        }
+
+        // Helper functions
+        function getElementAtPosition(x, y, selector) {
+            const elements = document.querySelectorAll(selector);
+            for (const element of elements) {
+                const rect = element.getBoundingClientRect();
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    return element;
+                }
+            }
+            return null;
+        }
+
+        function createLoadingRing(x, y) {
+            loadingRing = document.createElement('div');
+            loadingRing.className = 'loading-ring';
+            loadingRing.style.left = x + 'px';
+            loadingRing.style.top = y + 'px';
+
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+
+            circle.setAttribute('cx', '30');
+            circle.setAttribute('cy', '30');
+            circle.setAttribute('r', '25');
+            circle.setAttribute('stroke-dasharray', '157');
+            circle.setAttribute('stroke-dashoffset', '157');
+
+            svg.appendChild(circle);
+            loadingRing.appendChild(svg);
+            document.body.appendChild(loadingRing);
+        }
+
+        function updateLoadingRing(startTime) {
+            if (!loadingRing) return;
+            const progress = (Date.now() - startTime) / 3000;
+            const circle = loadingRing.querySelector('circle');
+            const offset = 157 - (157 * Math.min(progress, 1));
+            circle.setAttribute('stroke-dashoffset', offset);
+        }
+
+        function resetInteractions() {
+            isPointing = false;
+            pointStartTime = null;
+
+            if (currentPointElement) {
+                currentPointElement.classList.remove('hovering');
+                currentPointElement = null;
+            }
+
+            if (loadingRing) {
+                loadingRing.remove();
+                loadingRing = null;
+            }
+
+            if (isPinching) {
+                isPinching = false;
+                stopSound();
+            }
+        }
+
+        function selectGenre(genre) {
+            selectedGenre = genre;
+            document.getElementById('genre-display').textContent = genre;
+
+            // Switch to music page
+            document.getElementById('page-selection').classList.add('hidden');
+            document.getElementById('page-music').classList.remove('hidden');
+            currentPage = 'music';
+        }
+
+        function goBack() {
+            // Switch back to selection page
+            document.getElementById('page-music').classList.add('hidden');
+            document.getElementById('page-selection').classList.remove('hidden');
+            currentPage = 'selection';
+
+            // Stop any playing sound
+            stopSound();
+        }
+
+        // Wave animation
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isPinching && waveCtx) {
+                waveCtx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+                waveCtx.strokeStyle = 'rgba(0, 255, 65, 0.2)';
+                waveCtx.lineWidth = 1;
+
+                const time = Date.now() * 0.002;
+
+                for (let i = 0; i < 5; i++) {
+                    waveCtx.beginPath();
+                    for (let x = 0; x < waveCanvas.width; x += 5) {
+                        const y = waveCanvas.height / 2 +
+                                 Math.sin((x * 0.01) + time + (i * 0.5)) * 50 * (1 - i * 0.15);
+                        if (x === 0) {
+                            waveCtx.moveTo(x, y);
+                        } else {
+                            waveCtx.lineTo(x, y);
+                        }
+                    }
+                    waveCtx.stroke();
+                }
+            } else {
+                waveCtx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+            }
+        }
+    </script>
+</body>
+</html>
